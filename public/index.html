@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="Качество воздуха в городах мира: PM2.5 и US AQI по данным OpenAQ. Бишкек и Центральная Азия." name="description"/>
+<title>AirPulse Global — The Air Quality OS</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link href="css/styles.css" rel="stylesheet"/>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-400/30 selection:text-white">
+<!-- Toast -->
+<div class="fixed bottom-5 right-5 z-[80] hidden max-w-sm rounded-xl bg-white text-slate-950 px-4 py-3 text-sm font-medium shadow-2xl flex items-center gap-2.5" id="toast">
+<i class="w-4 h-4 shrink-0 text-emerald-600" data-lucide="check-circle-2"></i>
+<span id="toast-msg"></span>
+</div>
+<!-- Map floating tooltip -->
+<div class="map-tooltip bg-[#0c1017]/95 backdrop-blur text-white rounded-xl px-3.5 py-2.5 shadow-2xl text-xs min-w-[180px] border border-white/15" id="map-tooltip">
+<div class="font-semibold text-sm" id="tt-title"></div>
+<div class="text-slate-400 mt-0.5" id="tt-sub"></div>
+<div class="flex items-center justify-between gap-4 mt-2 pt-1.5 border-t border-white/10">
+<span class="font-bold tabular-nums" id="tt-aqi"></span>
+<span class="text-slate-300 tabular-nums" id="tt-pm"></span>
+</div>
+</div>
+<!-- Top Navigation (Voyc-style sleek glass bar) -->
+<header class="sticky top-0 z-40 bg-[#07090d]/80 backdrop-blur-xl border-b hairline">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+<button class="flex items-center gap-2.5 text-left shrink-0" id="brand-btn" type="button">
+<div class="w-8 h-8 rounded-lg bg-white text-[#07090d] flex items-center justify-center">
+<i class="w-4 h-4" data-lucide="wind"></i>
+</div>
+<div class="leading-none">
+<div class="font-display font-bold text-base tracking-tight text-white">AirPulse<span class="text-sky-400">.</span></div>
+<div class="text-[10px] uppercase tracking-[0.18em] text-slate-400 mt-0.5 hidden sm:block">Global Air OS</div>
+</div>
+</button>
+<nav aria-label="Разделы сайта" class="hidden md:flex items-center gap-1 p-1 rounded-full border hairline bg-white/[0.03]" data-i18n-aria="s94">
+<button class="nav-tab nav-tab-active px-4 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap" data-i18n="nav_overview" data-tab="overview" type="button">Карта и рейтинг</button>
+<button class="nav-tab px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap" data-i18n="nav_compare" data-tab="compare" type="button">Сравнение</button>
+<button class="nav-tab px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap" data-i18n="nav_methodology" data-tab="methodology" type="button">Методология и API</button>
+<button class="nav-tab px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap" data-i18n="nav_about" data-tab="about" type="button">О проекте</button>
+</nav>
+<div class="flex items-center gap-2 shrink-0">
+<select aria-label="Язык интерфейса" class="px-2.5 py-1.5 rounded-full border hairline bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-400" data-i18n-aria="s95" id="lang-select"></select>
+<div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border hairline bg-white/[0.04] text-xs font-semibold text-slate-200">
+<span class="w-2 h-2 rounded-full bg-amber-500" id="status-dot"></span>
+<span id="api-btn-label">OpenAQ API</span>
+</div>
+<button aria-label="Меню" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border hairline text-slate-200 hover:bg-white/10" data-i18n-aria="s96" id="mobile-menu-btn" type="button">
+<i class="w-4 h-4" data-lucide="menu"></i>
+</button>
+</div>
+</div>
+<div class="hidden md:hidden border-t hairline bg-[#0c1017] px-4 py-3 flex flex-col gap-1.5" id="mobile-nav">
+<button class="mobile-nav-tab text-left px-3.5 py-2 rounded-xl text-sm font-semibold bg-white text-[#07090d]" data-i18n="nav_overview" data-tab="overview" type="button">Карта и рейтинг</button>
+<button class="mobile-nav-tab text-left px-3.5 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5" data-i18n="s01" data-tab="compare" type="button">Сравнение городов</button>
+<button class="mobile-nav-tab text-left px-3.5 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5" data-i18n="nav_methodology" data-tab="methodology" type="button">Методология и API</button>
+<button class="mobile-nav-tab text-left px-3.5 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-white/5" data-i18n="s02" data-tab="about" type="button">О проекте и правила</button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full">
+<!-- TAB 1: OVERVIEW -->
+<section class="tab-panel" id="tab-overview">
+<!-- Full-bleed Editorial Hero (Voyc-style) -->
+<div class="relative border-b hairline overflow-hidden">
+<img alt="" class="absolute inset-0 w-full h-full object-cover object-center opacity-55" decoding="async" fetchpriority="high" height="756" src="img/hero.webp" width="1344"/>
+<div class="absolute inset-0 bg-gradient-to-b from-[#07090d]/70 via-[#07090d]/65 to-[#07090d]"></div>
+<div class="hero-glow relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-10 sm:pt-20 sm:pb-14">
+<div class="max-w-3xl">
+<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-black/40 backdrop-blur text-[11px] font-medium uppercase tracking-[0.14em] text-slate-200 mb-6" id="hero-status-pill">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+<span id="data-banner-text">ДЕМО-СНИМОК · 28 ГОРОДОВ</span>
+</div>
+<h1 class="font-display font-bold text-4xl sm:text-6xl tracking-tight text-white leading-[1.03]"> <span data-i18n="s03">Видеть воздух.</span><br/>
+<span class="text-slate-300 font-medium" data-i18n="s04">Защищать город.</span>
+</h1>
+<p class="mt-5 text-sm sm:text-lg text-slate-300 max-w-xl leading-relaxed" data-i18n="s05">
+              Единая платформа мониторинга качества воздуха (PM2.5 и US AQI) по тысячам станций мира с фокусом на Бишкек и Центральную Азию.
+            </p>
+<div class="mt-7 flex flex-wrap items-center gap-3">
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-slate-200 text-[#07090d] text-sm font-semibold transition" id="scroll-to-map-btn" type="button">
+<span data-i18n="s06">Открыть карту мира</span>
+<i class="w-4 h-4" data-lucide="arrow-down-right"></i>
+</button>
+</div>
+</div>
+<!-- Editorial KPI Telemetry Strip -->
+<div class="mt-12 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+<div class="surface-card surface-card-hover rounded-2xl p-4 sm:p-5 backdrop-blur-md transition">
+<div class="text-[11px] uppercase tracking-[0.12em] text-slate-400 flex items-center justify-between">
+<span data-i18n="kpi_worst">Самый грязный</span>
+<i class="w-3.5 h-3.5 text-rose-400" data-lucide="flame"></i>
+</div>
+<div class="mt-3 font-display font-bold text-xl sm:text-2xl text-white truncate" id="kpi-worst-city">—</div>
+<div class="mt-1 text-xs font-semibold text-rose-400 tabular-nums" id="kpi-worst-val">—</div>
+</div>
+<div class="surface-card surface-card-hover rounded-2xl p-4 sm:p-5 backdrop-blur-md transition">
+<div class="text-[11px] uppercase tracking-[0.12em] text-slate-400 flex items-center justify-between">
+<span data-i18n="kpi_bishkek">Фокус: Бишкек</span>
+<i class="w-3.5 h-3.5 text-sky-400" data-lucide="map-pin"></i>
+</div>
+<div class="mt-3 font-display font-bold text-xl sm:text-2xl text-white tabular-nums" id="kpi-bishkek-aqi">—</div>
+<div class="mt-1 text-xs text-slate-300 truncate" id="kpi-bishkek-sub">—</div>
+</div>
+<div class="surface-card surface-card-hover rounded-2xl p-4 sm:p-5 backdrop-blur-md transition">
+<div class="text-[11px] uppercase tracking-[0.12em] text-slate-400 flex items-center justify-between">
+<span data-i18n="kpi_best">Самый чистый</span>
+<i class="w-3.5 h-3.5 text-emerald-400" data-lucide="leaf"></i>
+</div>
+<div class="mt-3 font-display font-bold text-xl sm:text-2xl text-white truncate" id="kpi-best-city">—</div>
+<div class="mt-1 text-xs font-semibold text-emerald-400 tabular-nums" id="kpi-best-val">—</div>
+</div>
+<div class="surface-card surface-card-hover rounded-2xl p-4 sm:p-5 backdrop-blur-md transition">
+<div class="text-[11px] uppercase tracking-[0.12em] text-slate-400 flex items-center justify-between">
+<span data-i18n="kpi_count">Точек онлайн</span>
+<i class="w-3.5 h-3.5 text-sky-400" data-lucide="activity"></i>
+</div>
+<div class="mt-3 font-display font-bold text-xl sm:text-2xl text-white tabular-nums" id="kpi-count">—</div>
+<div class="mt-1 text-xs text-slate-400 truncate" id="kpi-source">Демо-режим</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Section 01: Interactive Dark World Map -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14" id="map-section">
+<div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+<div>
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2" data-i18n="s07">01 / Карта планеты</div>
+<h2 class="font-display font-bold text-2xl sm:text-3xl text-white tracking-tight" data-i18n="map_title" id="map-heading">Интерактивная карта загрязнения воздуха</h2>
+</div>
+<div class="flex items-center gap-1.5">
+<button aria-label="Приблизить" class="w-9 h-9 rounded-full border hairline bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-slate-200 transition" data-i18n-aria="s97" id="map-zoom-in" type="button">
+<i class="w-4 h-4" data-lucide="plus"></i>
+</button>
+<button aria-label="Отдалить" class="w-9 h-9 rounded-full border hairline bg-white/[0.04] hover:bg-white/[0.1] flex items-center justify-center text-slate-200 transition" data-i18n-aria="s98" id="map-zoom-out" type="button">
+<i class="w-4 h-4" data-lucide="minus"></i>
+</button>
+<button class="px-3.5 h-9 rounded-full border hairline bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-slate-200 transition" data-i18n="s08" id="map-reset" type="button">Сброс</button>
+</div>
+</div>
+<div class="surface-card rounded-3xl overflow-hidden">
+<div class="relative w-full h-[320px] sm:h-[460px] bg-[#0a0f18] overflow-hidden select-none" id="world-map-wrap">
+<div class="absolute inset-0 flex items-center justify-center text-sm text-slate-400 gap-2" id="map-loading">
+<i class="w-4 h-4 animate-spin text-sky-400" data-lucide="loader-2"></i>
+<span data-i18n="s09">Загрузка карты мира…</span>
+</div>
+<svg class="w-full h-full block" id="world-map-svg"></svg>
+</div>
+<div class="px-4 sm:px-6 py-3.5 border-t hairline bg-white/[0.02] flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] sm:text-xs text-slate-400">
+<span class="font-semibold text-slate-200">US AQI (EPA 2024):</span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span><span data-i18n="s10">0–50 Хорошее</span></span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span><span data-i18n="s11">51–100 Умеренное</span></span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span><span data-i18n="s12">101–150 Чувствительным</span></span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span><span data-i18n="s13">151–200 Вредно</span></span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span><span data-i18n="s14">201–300 Очень вредно</span></span>
+<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-800"></span><span data-i18n="s15">301+ Опасно</span></span>
+</div>
+</div>
+</div>
+<!-- Section 02: Global Ranking Table -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 pt-12 sm:pt-16">
+<div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+<div>
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2" data-i18n="s16">02 / Живой рейтинг</div>
+<h2 class="font-display font-bold text-2xl sm:text-3xl text-white tracking-tight" data-i18n="rank_title" id="rank-heading">Рейтинг городов мира</h2>
+<p class="text-xs text-slate-400 mt-1" id="table-subtitle">Отсортировано по уровню загрязнения</p>
+</div>
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-sky-400/30 bg-sky-400/10 hover:bg-sky-400/20 text-sky-300 text-xs font-semibold transition" id="focus-bishkek-btn" type="button">
+<i class="w-3.5 h-3.5" data-lucide="crosshair"></i>
+<span data-i18n="btn_find_kg">Найти Бишкек</span>
+</button>
+<button class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 hover:bg-emerald-400/20 text-emerald-300 text-xs font-semibold transition" id="refresh-live-btn" type="button">
+<i class="w-3.5 h-3.5" data-lucide="refresh-cw"></i>
+<span data-i18n="s17">Обновить</span>
+</button>
+</div>
+</div>
+<div class="surface-card rounded-3xl overflow-hidden">
+<div class="p-4 sm:p-5 border-b hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white/[0.015]">
+<div class="relative">
+<i class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" data-lucide="search"></i>
+<input class="w-full pl-10 pr-3 py-2.5 rounded-xl border hairline bg-[#07090d] text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-sky-400 text-sm" data-i18n-ph="search_ph" id="search-input" placeholder="Поиск города или страны…" type="text"/>
+</div>
+<select class="px-3.5 py-2.5 rounded-xl border hairline bg-[#07090d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-400 text-sm" id="region-filter">
+<option data-i18n="s18" value="all">Все регионы мира</option>
+<option data-i18n="s19" value="Центральная Азия">Центральная Азия</option>
+<option data-i18n="s20" value="Южная Азия">Южная Азия</option>
+<option data-i18n="s21" value="Восточная Азия">Восточная Азия</option>
+<option data-i18n="s22" value="Юго-Восточная Азия">Юго-Восточная Азия</option>
+<option data-i18n="s23" value="Ближний Восток и Африка">Ближний Восток и Африка</option>
+<option data-i18n="s24" value="Европа">Европа</option>
+<option data-i18n="s25" value="Америка">Америка</option>
+<option data-i18n="s26" value="Океания">Океания</option>
+</select>
+<select class="px-3.5 py-2.5 rounded-xl border hairline bg-[#07090d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-400 text-sm" id="level-filter">
+<option data-i18n="s27" value="all">Любой уровень AQI</option>
+<option data-i18n="s28" value="hazardous">Опасно (301+)</option>
+<option data-i18n="s29" value="very_unhealthy">Очень вредно (201–300)</option>
+<option data-i18n="s30" value="unhealthy">Вредно (151–200)</option>
+<option data-i18n="s31" value="sensitive">Для чувствительных (101–150)</option>
+<option data-i18n="s32" value="moderate">Умеренное (51–100)</option>
+<option data-i18n="s33" value="good">Хорошее (0–50)</option>
+</select>
+<select class="px-3.5 py-2.5 rounded-xl border hairline bg-[#07090d] text-slate-200 focus:outline-none focus:ring-1 focus:ring-sky-400 text-sm" id="sort-select">
+<option data-i18n="s34" value="aqi_desc">Сначала самые грязные</option>
+<option data-i18n="s35" value="aqi_asc">Сначала самые чистые</option>
+<option data-i18n="s36" value="pm_desc">PM2.5 по убыванию</option>
+<option data-i18n="s37" value="name_asc">По названию (А–Я)</option>
+</select>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 border-b hairline bg-white/[0.02]">
+<th class="py-3.5 px-4 w-12 text-center">#</th>
+<th class="py-3.5 px-4" data-i18n="s38">Город / Станция</th>
+<th class="py-3.5 px-4 hidden sm:table-cell" data-i18n="s39">Страна</th>
+<th class="py-3.5 px-4 text-right">US AQI</th>
+<th class="py-3.5 px-4 text-right">PM2.5</th>
+<th class="py-3.5 px-4 hidden md:table-cell" data-i18n="s40">Статус</th>
+<th class="py-3.5 px-4 text-right w-28" data-i18n="s41">Действие</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-white/[0.06] text-sm" id="ranking-tbody"></tbody>
+</table>
+</div>
+<div class="hidden py-14 text-center text-slate-400 text-sm" data-i18n="s42" id="empty-state">
+            По вашему фильтру города не найдены. Попробуйте сбросить поиск.
+          </div>
+<div class="px-4 sm:px-6 py-3.5 border-t hairline bg-white/[0.015] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400" id="table-pager">
+<div id="pager-info">—</div>
+<div class="flex items-center gap-1.5">
+<select class="px-2.5 py-1.5 rounded-lg border hairline bg-[#07090d] text-slate-200 text-xs font-medium" id="page-size-select">
+<option data-i18n="s43" value="50">50 / стр</option>
+<option data-i18n="s44" value="100">100 / стр</option>
+<option data-i18n="s45" value="500">500 / стр</option>
+<option data-i18n="s46" value="9999">Все</option>
+</select>
+<button class="px-3 py-1.5 rounded-lg border hairline bg-white/[0.04] hover:bg-white/[0.1] text-white font-semibold disabled:opacity-30" id="page-prev-btn" type="button">←</button>
+<span class="px-2 font-semibold text-slate-200 tabular-nums" id="page-num-label">1</span>
+<button class="px-3 py-1.5 rounded-lg border hairline bg-white/[0.04] hover:bg-white/[0.1] text-white font-semibold disabled:opacity-30" id="page-next-btn" type="button">→</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Section 03: Editorial Pillars (Voyc Bento style) -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20">
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2" data-i18n="s47">03 / Возможности</div>
+<h2 class="font-display font-bold text-2xl sm:text-4xl text-white tracking-tight max-w-2xl" data-i18n="s48">Не просто цифры — понятные решения на каждый день</h2>
+<div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="surface-card rounded-3xl p-6 space-y-3">
+<div class="w-10 h-10 rounded-xl bg-sky-400/10 border border-sky-400/20 text-sky-400 flex items-center justify-center">
+<i class="w-5 h-5" data-lucide="shield-check"></i>
+</div>
+<div class="text-[11px] uppercase tracking-[0.14em] text-slate-400" data-i18n="s49">Очистка данных</div>
+<h3 class="font-display font-bold text-lg text-white" data-i18n="s50">Фильтр сбоев и выбросов</h3>
+<p class="text-sm text-slate-400 leading-relaxed" data-i18n="s51">Автоматически отсеиваем технические коды датчиков (999, 9999, отрицательные значения) и заброшенные станции старше 7 дней.</p>
+</div>
+<div class="surface-card rounded-3xl p-6 space-y-3">
+<div class="w-10 h-10 rounded-xl bg-emerald-400/10 border border-emerald-400/20 text-emerald-400 flex items-center justify-center">
+<i class="w-5 h-5" data-lucide="heart-pulse"></i>
+</div>
+<div class="text-[11px] uppercase tracking-[0.14em] text-slate-400" data-i18n="s52">Шкала ВОЗ и EPA</div>
+<h3 class="font-display font-bold text-lg text-white" data-i18n="s53">Простой перевод в действия</h3>
+<p class="text-sm text-slate-400 leading-relaxed" data-i18n="s54">В карточке каждого города видно превышение суточной нормы ВОЗ (15 µg/m³), эквивалент сигарет и советы по маскам и проветриванию.</p>
+</div>
+<div class="surface-card rounded-3xl p-6 space-y-3">
+<div class="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-400 flex items-center justify-center">
+<i class="w-5 h-5" data-lucide="globe"></i>
+</div>
+<div class="text-[11px] uppercase tracking-[0.14em] text-slate-400" data-i18n="s55">Масштаб и языки</div>
+<h3 class="font-display font-bold text-lg text-white" data-i18n="s56">8 языков для мира и СНГ</h3>
+<p class="text-sm text-slate-400 leading-relaxed" data-i18n="s57">Русский, английский, кыргызский, казахский, узбекский, турецкий, испанский и китайский. Язык выбирается автоматически по браузеру.</p>
+</div>
+</div>
+</div>
+<!-- Section 04: FAQ Accordion (Voyc style) -->
+<div class="max-w-4xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-16">
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2">04 / FAQ</div>
+<h2 class="font-display font-bold text-2xl sm:text-3xl text-white tracking-tight mb-6" data-i18n="s58">Частые вопросы</h2>
+<div class="divide-y divide-white/10 border-t border-b border-white/10">
+<details class="group py-4">
+<summary class="flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-medium text-white">
+<span data-i18n="s59">Почему потолок индекса US AQI равен 500?</span>
+<i class="faq-icon w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" data-lucide="plus"></i>
+</summary>
+<p class="mt-3 text-sm text-slate-400 leading-relaxed" data-i18n="s60">Официальная шкала US EPA 2024 ограничена значением 500 — всё, что выше 325,4 мкг/м³ PM2.5, получает максимальную категорию «Опасно» (500). В нашей таблице при равном AQI города дополнительно сортируются по реальному PM2.5.</p>
+</details>
+<details class="group py-4">
+<summary class="flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-medium text-white">
+<span data-i18n="s61">Откуда берутся данные?</span>
+<i class="faq-icon w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" data-lucide="plus"></i>
+</summary>
+<p class="mt-3 text-sm text-slate-400 leading-relaxed" data-i18n="s62">Наземные станции берутся из открытой платформы OpenAQ v3 (лицензия CC-BY, источник указан на сайте). Ответ кэшируется на сервере на 30 минут.</p>
+</details>
+<details class="group py-4">
+<summary class="flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-medium text-white">
+<span data-i18n="s63">Почему некоторых городов временно нет в живой выборке OpenAQ?</span>
+<i class="faq-icon w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200" data-lucide="plus"></i>
+</summary>
+<p class="mt-3 text-sm text-slate-400 leading-relaxed" data-i18n="s64">Часть гос. и посольских станций периодически отключается или не передаёт свежие замеры. Наш фильтр скрывает данные старше 7 дней, чтобы в рейтинге отображалась только актуальная картина.</p>
+</details>
+</div>
+</div>
+</section>
+<!-- TAB 2: COMPARE -->
+<section class="tab-panel hidden max-w-7xl mx-auto px-4 sm:px-6 py-10" id="tab-compare">
+<div class="surface-card rounded-3xl p-5 sm:p-8">
+<div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+<div>
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2" data-i18n="s65">Аналитика</div>
+<h2 class="font-display font-bold text-2xl text-white" data-i18n="s66">Сравнение городов</h2>
+<p class="text-sm text-slate-400 mt-1" data-i18n="s67">Выберите до 3 городов для наглядного сравнения PM2.5 и AQI</p>
+</div>
+<div class="flex flex-wrap gap-2">
+<select class="cmp-select px-3.5 py-2 rounded-xl border hairline bg-[#07090d] text-slate-200 text-sm" id="cmp-1"></select>
+<select class="cmp-select px-3.5 py-2 rounded-xl border hairline bg-[#07090d] text-slate-200 text-sm" id="cmp-2"></select>
+<select class="cmp-select px-3.5 py-2 rounded-xl border hairline bg-[#07090d] text-slate-200 text-sm" id="cmp-3"></select>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6" id="compare-cards"></div>
+<div class="space-y-4" id="compare-bars"></div>
+<p class="text-xs text-slate-500 mt-4" data-i18n="s68">Эквивалент сигарет в день рассчитан приближённо по формуле 1 сигарета ≈ 22 мкг/м³ PM2.5 (оценка Berkeley Earth).</p>
+</div>
+</section>
+<!-- TAB 3: METHODOLOGY & API -->
+<section class="tab-panel hidden max-w-7xl mx-auto px-4 sm:px-6 py-10" id="tab-methodology">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<div class="surface-card rounded-3xl p-6 space-y-4">
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400" data-i18n="s69">Стандарт расчёта</div>
+<h2 class="font-display font-bold text-xl text-white" data-i18n="s70">Шкала US AQI для PM2.5 (US EPA 2024)</h2>
+<p class="text-sm text-slate-400 leading-relaxed" data-i18n="s71">Линейная интерполяция концентрации мелких частиц PM2.5 (µg/m³) по обновлённым в 2024 году порогам Агентства по охране окружающей среды США.</p>
+<div class="overflow-x-auto">
+<table class="w-full text-sm border-collapse">
+<thead>
+<tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b hairline">
+<th class="py-2.5 px-3 text-left" data-i18n="s72">Уровень</th>
+<th class="py-2.5 px-3 text-right">AQI</th>
+<th class="py-2.5 px-3 text-right">PM2.5 (µg/m³)</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-white/[0.06] tabular-nums text-slate-300">
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span><span data-i18n="s73">Хорошее</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">0–50</td><td class="py-2.5 px-3 text-right">0.0–9.0</td></tr>
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span><span data-i18n="s74">Умеренное</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">51–100</td><td class="py-2.5 px-3 text-right">9.1–35.4</td></tr>
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span><span data-i18n="s75">Для чувствительных</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">101–150</td><td class="py-2.5 px-3 text-right">35.5–55.4</td></tr>
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span><span data-i18n="s76">Вредно</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">151–200</td><td class="py-2.5 px-3 text-right">55.5–125.4</td></tr>
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span><span data-i18n="s77">Очень вредно</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">201–300</td><td class="py-2.5 px-3 text-right">125.5–225.4</td></tr>
+<tr><td class="py-2.5 px-3 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-800"></span><span data-i18n="s78">Опасно</span></td><td class="py-2.5 px-3 text-right font-semibold text-white">301–500</td><td class="py-2.5 px-3 text-right">225.5+</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="surface-card rounded-3xl p-6 space-y-4">
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400">OpenAQ API v3</div>
+<h2 class="font-display font-bold text-xl text-white" data-i18n="s79">Как мы получаем данные</h2>
+<p class="text-sm text-slate-400 leading-relaxed" data-i18n="s80">Сервер сайта раз в 30 минут запрашивает станции PM2.5 в OpenAQ v3, отбрасывает сбои датчиков и данные старше 7 дней и отдаёт очищенный набор. Ключ API хранится только на сервере.</p>
+<div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/20 text-xs text-sky-200 leading-relaxed" data-i18n="s81">Открытые данные OpenAQ распространяются по лицензии CC-BY: использование на сайте с рекламой разрешено при указании источника.</div>
+</div>
+</div>
+</section>
+<!-- TAB 4: ABOUT -->
+<section class="tab-panel hidden max-w-4xl mx-auto px-4 sm:px-6 py-10" id="tab-about">
+<div class="surface-card rounded-3xl p-6 sm:p-10 space-y-6">
+<div>
+<div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-400 mb-2" data-i18n="s82">О платформе</div>
+<h2 class="font-display font-bold text-2xl sm:text-3xl text-white">AirPulse Global</h2>
+<p class="mt-3 text-sm text-slate-300 leading-relaxed" data-i18n="s83">
+            Независимый информационный портал для отслеживания уровня загрязнения воздуха (PM2.5 и US AQI) в городах мира с особым вниманием к Центральной Азии и Бишкеку. Мы превращаем сырые данные датчиков в понятные рекомендации на каждый день.
+          </p>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div class="p-5 rounded-2xl bg-white/[0.03] border hairline">
+<h3 class="font-semibold text-sm text-white" data-i18n="s84">Источник данных</h3>
+<p class="mt-2 text-xs text-slate-400 leading-relaxed"><span data-i18n="s85">Открытые данные предоставляются платформой</span><strong>OpenAQ</strong> <span data-i18n="s86">(CC-BY). Показания носят справочный характер и обновляются с задержкой сенсоров.</span></p>
+</div>
+<div class="p-5 rounded-2xl bg-white/[0.03] border hairline">
+<h3 class="font-semibold text-sm text-white" data-i18n="s87">Политика конфиденциальности</h3>
+<p class="mt-2 text-xs text-slate-400 leading-relaxed" data-i18n="s88">Мы не собираем персональные данные. Выбранный язык хранится только в вашем браузере (localStorage). На сайте может показываться реклама Google AdSense.</p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer -->
+<footer class="border-t hairline bg-[#05070a]">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-7 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+<div><span data-i18n="s89">© 2026 AirPulse Global · Данные:</span><a class="text-slate-300 underline hover:text-white" href="https://openaq.org/" rel="noopener" target="_blank">OpenAQ (CC-BY)</a> <span data-i18n="s90">· Шкала: US EPA 2024</span></div>
+<div class="flex items-center gap-5">
+<button class="footer-link hover:text-white transition" data-i18n="s91" data-tab="methodology" type="button">Методология</button>
+<button class="footer-link hover:text-white transition" data-i18n="s92" data-tab="about" type="button">Конфиденциальность</button>
+</div>
+</div>
+</footer>
+<!-- City Detail Modal -->
+<div class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" id="city-modal">
+<div class="surface-card rounded-3xl shadow-2xl w-full max-w-[calc(100vw-24px)] sm:max-w-lg max-h-[90vh] overflow-y-auto">
+<div class="p-5 sm:p-6 border-b hairline flex items-start justify-between gap-3">
+<div>
+<div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/10 text-slate-200 mb-2" id="cm-source-badge"></div>
+<h3 class="font-display font-bold text-2xl text-white" id="cm-name"></h3>
+<p class="text-xs text-slate-400 mt-0.5" id="cm-meta"></p>
+</div>
+<button aria-label="Закрыть" class="w-9 h-9 rounded-full border hairline hover:bg-white/10 flex items-center justify-center text-slate-300" data-i18n-aria="s99" id="close-city-modal" type="button">
+<i class="w-4 h-4" data-lucide="x"></i>
+</button>
+</div>
+<div class="p-5 sm:p-6 space-y-5">
+<div class="rounded-2xl p-5 flex items-center justify-between gap-4 text-white" id="cm-hero">
+<div>
+<div class="text-[11px] uppercase tracking-[0.14em] opacity-90 font-semibold" data-i18n="s93">Индекс US AQI</div>
+<div class="font-display text-5xl font-bold tabular-nums leading-none mt-1" id="cm-aqi"></div>
+<div class="text-sm font-semibold mt-2" id="cm-level"></div>
+</div>
+<div class="text-right">
+<div class="text-xs opacity-90">PM2.5</div>
+<div class="font-display text-2xl font-bold tabular-nums mt-0.5" id="cm-pm25"></div>
+<div class="text-xs opacity-90 mt-2" id="cm-cigs"></div>
+</div>
+</div>
+<div class="rounded-2xl bg-white/[0.03] border hairline p-4 space-y-2">
+<div class="flex items-center justify-between text-xs">
+<span class="font-medium text-slate-300" data-i18n="who_label" id="cm-who-label">Норма ВОЗ (24 ч: 15 µg/m³)</span>
+<span class="font-bold tabular-nums text-white" id="cm-who-mult"></span>
+</div>
+<div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+<div class="h-full rounded-full transition-all duration-300" id="cm-who-bar"></div>
+</div>
+<div class="text-[11px] text-slate-400 pt-1 break-words" id="cm-station-extra"></div>
+</div>
+<div>
+<h4 class="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mb-2.5" data-i18n="advice_title" id="cm-advice-heading">Рекомендации на сегодня</h4>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs" id="cm-advice"></div>
+</div>
+<div class="flex flex-wrap items-center gap-2 pt-2 border-t hairline">
+<button class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-slate-200 text-[#07090d] text-sm font-semibold transition" id="cm-share-btn" type="button">
+<i class="w-4 h-4" data-lucide="share-2"></i>
+<span data-i18n="btn_share">Скопировать для Telegram / Stories</span>
+</button>
+<button class="px-4 py-2.5 rounded-full border hairline hover:bg-white/10 text-white text-sm font-medium transition" data-i18n="btn_compare" id="cm-compare-btn" type="button">Сравнить</button>
+</div>
+</div>
+</div>
+</div>
+<script defer="" src="js/app.js"></script>
+</body>
+</html>

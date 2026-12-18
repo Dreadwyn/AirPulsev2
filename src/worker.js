@@ -1,0 +1,74 @@
+// Cloudflare Worker: отдаёт статику и /api/aq (прокси OpenAQ v3 с кэшем и очисткой данных).
+const TTL = 1800;           // кэш ответа на сервере, сек
+const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+const PAGES = [1, 2, 3];    // по 1000 станций на страницу
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (url.pathname !== '/api/aq') return env.ASSETS.fetch(req);
+
+    const cache = caches.default;
+    const key = new Request(url.origin + '/api/aq');
+    const hit = await cache.match(key);
+    if (hit) return hit;
+
+    try {
+      const data = await build(env);
+      const res = new Response(JSON.stringify(data), {
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': `public, max-age=300, s-maxage=${TTL}`,
+        },
+      });
+      ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
+    } catch (e) {
+      return new Response(JSON.stringify({ error: String(e.message || e) }), {
+        status: 502,
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+    }
+  },
+};
+
+async function oaq(path, env) {
+  const r = await fetch('https://api.openaq.org/v3/' + path, { headers: { 'X-API-Key': env.OPENAQ_KEY } });
+  if (!r.ok) throw new Error('OpenAQ ' + r.status);
+  return (await r.json()).results || [];
+}
+
+async function build(env) {
+  if (!env.OPENAQ_KEY) throw new Error('OPENAQ_KEY is not set');
+  const safe = (p) => oaq(p, env).catch(() => []);
+  const [locs, latest] = await Promise.all([
+    Promise.all(PAGES.map((p) => safe(`locations?parameters_id=2&limit=1000&page=${p}`))),
+    Promise.all(PAGES.map((p) => safe(`parameters/2/latest?limit=1000&page=${p}`))),
+  ]);
+
+  const value = new Map();
+  for (const r of latest.flat()) if (typeof r.value === 'number') value.set(r.locationsId, r.value);
+
+  const now = Date.now();
+  const stations = [];
+  for (const loc of locs.flat()) {
+    const v = value.get(loc.id);
+    const lat = loc.coordinates?.latitude, lon = loc.coordinates?.longitude;
+    if (v == null || lat == null || lon == null) continue;
+    if (v <= 0 || v > 800 || v === 999 || v === 999.9 || v === 9999) continue; // сбои датчиков
+    const last = loc.datetimeLast?.utc;
+    if (last && now - Date.parse(last) > MAX_AGE_MS) continue;                  // заброшенные станции
+    stations.push({
+      id: loc.id,
+      name: (loc.locality || loc.name || `#${loc.id}`).trim(),
+      cc: loc.country?.code || null,
+      country: loc.country?.name || loc.country?.code || '',
+      lat, lon,
+      pm: Math.round(v * 10) / 10,
+      prov: loc.provider?.name || 'OpenAQ',
+      t: (loc.datetimeLast?.local || last || '').slice(0, 16).replace('T', ' '),
+    });
+  }
+  if (!stations.length) throw new Error('No stations');
+  return { updated: new Date().toISOString(), stations };
+}
