@@ -16,7 +16,7 @@ export default {
     if (url.pathname !== '/api/aq') return env.ASSETS.fetch(req);
 
     const cache = caches.default;
-    const key = new Request(url.origin + '/api/aq');
+    const key = new Request(url.origin + '/api/aq?v=2');
     const hit = await cache.match(key);
     if (hit) return hit;
 
