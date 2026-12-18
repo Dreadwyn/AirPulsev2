@@ -63,25 +63,49 @@ async function paged(path, env, max = 20) {
 }
 
 async function build(env) {
-  if (!env.OPENAQ_KEY) throw new Error('OPENAQ_KEY is not set');
-  const safe = (p) => oaq(p, env).catch(() => []);
-  const [locs, latest] = await Promise.all([
-  paged('locations?parameters_id=2', env),
-  paged('parameters/2/latest', env),
-]);
+    const [locs, latest, focusLocs] = await Promise.all([
+    Promise.all(PAGES.map((p) => safe(`locations?parameters_id=2&limit=1000&page=${p}`))),
+    Promise.all(PAGES.map((p) => safe(`parameters/2/latest?limit=1000&page=${p}`))),
+    Promise.all(FOCUS_COUNTRIES.map((iso) => safe(`locations?parameters_id=2&iso=${iso}&limit=200`))),
+  ]);
 
   const value = new Map();
-  for (const r of latest.flat()) if (typeof r.value === 'number') value.set(r.locationsId, r.value);
+  for (const r of latest.flat()) {
+    if (typeof r.value === 'number') value.set(r.locationsId, r.value);
+  }
+
+  // Для станций КР и соседей, если их не было в топ-12 стр. latest, добираем замер отдельно (до 15 запросов)
+  const focusList = focusLocs.flat();
+  const missingFocus = focusList.filter((loc) => !value.has(loc.id)).slice(0, 15);
+  const focusLatest = await Promise.all(missingFocus.map((loc) => safe(`locations/${loc.id}/latest`)));
+  missingFocus.forEach((loc, i) => {
+    const pm = focusLatest[i].find((m) => m.parametersId === 2 || typeof m.value === 'number');
+    if (pm && typeof pm.value === 'number') value.set(loc.id, pm.value);
+  });
+
+  const isInvalidText = (s) => {
+    const t = String(s ?? '').trim().toLowerCase();
+    return !t || t === 'unknown' || t === 'неизвестно' || t === 'n/a' || t === 'null' || t === '-';
+  };
+  const isBadVal = (v) =>
+    v == null || !Number.isFinite(v) || v <= 0 || v > 800 || v === 999 || v === 999.9 || v === 9999;
 
   const now = Date.now();
+  const seen = new Set();
   const stations = [];
-  for (const loc of locs.flat()) {
+  for (const loc of [...focusList, ...locs.flat()]) {
+    if (seen.has(loc.id)) continue;
+    seen.add(loc.id);
+
     const v = value.get(loc.id);
     const lat = loc.coordinates?.latitude, lon = loc.coordinates?.longitude;
-    if (v == null || lat == null || lon == null) continue;
-    if (v <= 0 || v > 800 || v === 999 || v === 999.9 || v === 9999) continue; // сбои датчиков
+    if (lat == null || lon == null || isBadVal(v)) continue;            // без 0/0000, >800, 999, 9999
+    if (isInvalidText(loc.name) && isInvalidText(loc.locality)) continue; // без пустых / unknown / неизвестно
+    if (isInvalidText(loc.country?.name) && isInvalidText(loc.country?.code)) continue;
+
     const last = loc.datetimeLast?.utc;
-    if (last && now - Date.parse(last) > MAX_AGE_MS) continue;                  // заброшенные станции
+    if (last && !Number.isNaN(Date.parse(last)) && now - Date.parse(last) > MAX_AGE_MS) continue; // не старше 1 года
+
     stations.push({
       id: loc.id,
       name: (loc.locality || loc.name || `#${loc.id}`).trim(),
@@ -95,4 +119,5 @@ async function build(env) {
   }
   if (!stations.length) throw new Error('No stations');
   return { updated: new Date().toISOString(), stations };
+
 }
