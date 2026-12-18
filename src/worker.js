@@ -65,9 +65,9 @@ async function build(env) {
   if (!env.OPENAQ_KEY) throw new Error('OPENAQ_KEY is not set');
   const safe = (p) => oaq(p, env).catch(() => []);
   const [locs, latest] = await Promise.all([
-    Promise.all(PAGES.map((p) => safe(`locations?parameters_id=2&limit=1000&page=${p}`))),
-    Promise.all(PAGES.map((p) => safe(`parameters/2/latest?limit=1000&page=${p}`))),
-  ]);
+  paged('locations?parameters_id=2', env),
+  paged('parameters/2/latest', env),
+]);
 
   const value = new Map();
   for (const r of latest.flat()) if (typeof r.value === 'number') value.set(r.locationsId, r.value);
