@@ -4,13 +4,13 @@
  "nav_methodology": "Metodología y API",
  "nav_about": "Acerca de",
  "kpi_worst": "Más contaminada",
- "kpi_bishkek": "Enfoque: Biskek",
+ "kpi_bishkek": "Cerca de ti",
  "kpi_best": "Más limpia",
  "kpi_count": "Estaciones",
  "map_title": "Mapa Interactivo de Calidad del Aire",
  "rank_title": "Ranking Mundial de Calidad del Aire",
  "search_ph": "Buscar ciudad o país…",
- "btn_find_kg": "Buscar Biskek",
+ "btn_find_kg": "Buscar la más cercana",
  "btn_details": "Detalles",
  "btn_compare": "Comparar",
  "btn_share": "Copiar para Telegram / Stories",
@@ -24,5 +24,6 @@
  "cat_sensitive": "Grupos sensibles",
  "cat_unhealthy": "Dañino",
  "cat_very_unhealthy": "Muy dañino",
- "cat_hazardous": "Peligroso"
+ "cat_hazardous": "Peligroso",
+ "km": "km"
 }

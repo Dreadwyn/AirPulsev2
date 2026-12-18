@@ -6,6 +6,13 @@ const PAGES = [1, 2, 3];    // по 1000 станций на страницу
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === '/api/me') {
+      const cf = req.cf || {};
+      return Response.json(
+        { city: cf.city || '', cc: cf.country || '', lat: parseFloat(cf.latitude), lon: parseFloat(cf.longitude) },
+        { headers: { 'cache-control': 'private, no-store' } }
+      );
+    }
     if (url.pathname !== '/api/aq') return env.ASSETS.fetch(req);
 
     const cache = caches.default;

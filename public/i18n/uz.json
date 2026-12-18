@@ -4,13 +4,13 @@
  "nav_methodology": "Metodologiya va API",
  "nav_about": "Loyiha haqida",
  "kpi_worst": "Eng ifloslangan shahar",
- "kpi_bishkek": "Fokus: Bishkek",
+ "kpi_bishkek": "Yoningizda",
  "kpi_best": "Eng toza shahar",
  "kpi_count": "Stansiyalar",
  "map_title": "Havo ifloslanishining interaktiv xaritasi",
  "rank_title": "Dunyo shaharlari reytingi",
  "search_ph": "Shahar yoki davlatni qidiring…",
- "btn_find_kg": "Bishkekni topish",
+ "btn_find_kg": "Menga eng yaqinini topish",
  "btn_details": "Batafsil",
  "btn_compare": "Taqqoslash",
  "btn_share": "Telegram / Stories uchun nusxalash",
@@ -28,5 +28,6 @@
  "s03": "Havoni ko'rish.",
  "s04": "Shaharni himoya qilish.",
  "s06": "Dunyo xaritasini ochish",
- "s46": "Hammasi"
+ "s46": "Hammasi",
+ "km": "km"
 }

@@ -4,13 +4,13 @@
  "nav_methodology": "Methodology & API",
  "nav_about": "About",
  "kpi_worst": "Most polluted",
- "kpi_bishkek": "Focus: Bishkek",
+ "kpi_bishkek": "Near you",
  "kpi_best": "Cleanest city",
  "kpi_count": "Online sites",
  "map_title": "Interactive Air Quality Map",
  "rank_title": "World Air Quality Ranking",
  "search_ph": "Search city or country…",
- "btn_find_kg": "Find Bishkek",
+ "btn_find_kg": "Find nearest to me",
  "btn_details": "Details",
  "btn_compare": "Compare",
  "btn_share": "Copy for Telegram / Stories",
@@ -155,7 +155,7 @@
  "s85": "Open data is provided by the",
  "s86": "platform (CC-BY). Readings are for reference only and lag behind the sensors.",
  "s87": "Privacy policy",
- "s88": "We do not collect personal data. Your chosen language is stored only in your browser (localStorage). The site may show Google AdSense ads.",
+ "s88": "We do not collect personal data. Approximate location is derived from your IP on the fly and is not stored; precise (GPS) location is requested only when you press the button. Your language is stored in your browser. The site may show Google AdSense ads.",
  "s89": "© 2026 AirPulse Global · Data:",
  "s90": "· Scale: US EPA 2024",
  "s91": "Methodology",
@@ -166,5 +166,6 @@
  "s96": "Menu",
  "s97": "Zoom in",
  "s98": "Zoom out",
- "s99": "Close"
+ "s99": "Close",
+ "km": "km"
 }

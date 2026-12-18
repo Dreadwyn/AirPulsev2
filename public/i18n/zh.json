@@ -4,13 +4,13 @@
  "nav_methodology": "方法与 API",
  "nav_about": "关于项目",
  "kpi_worst": "污染最重",
- "kpi_bishkek": "重点：比什凯克",
+ "kpi_bishkek": "您附近",
  "kpi_best": "最清洁",
  "kpi_count": "在线站点",
  "map_title": "全球空气质量交互地图",
  "rank_title": "全球空气质量实时排名",
  "search_ph": "搜索城市或国家…",
- "btn_find_kg": "查找比什凯克",
+ "btn_find_kg": "查找离我最近的站点",
  "btn_details": "详情",
  "btn_compare": "对比",
  "btn_share": "复制分享摘要",
@@ -24,5 +24,6 @@
  "cat_sensitive": "敏感人群注意",
  "cat_unhealthy": "不健康",
  "cat_very_unhealthy": "非常不健康",
- "cat_hazardous": "严重污染"
+ "cat_hazardous": "严重污染",
+ "km": "公里"
 }

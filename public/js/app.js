@@ -75,7 +75,10 @@
       pageSize: 50,
       activeTab: 'overview',
       selectedCity: null,
-      compareIds: ['bishkek', 'new-delhi', 'tokyo']
+      compareIds: ['bishkek', 'new-delhi', 'tokyo'],
+      me: null,
+      nearestId: null,
+      liveError: ''
     };
 
 
@@ -177,10 +180,42 @@
       if (state.selectedCity && !document.getElementById('city-modal').classList.contains('hidden')) openCityModal(state.selectedCity);
     }
 
+    function distKm(a, b, c, d) {
+      const r = Math.PI / 180, dLat = (c - a) * r, dLon = (d - b) * r;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dLon / 2) ** 2;
+      return 12742 * Math.asin(Math.sqrt(h));
+    }
+    function nearestStation() {
+      const me = state.me && Number.isFinite(state.me.lat) && Number.isFinite(state.me.lon) ? state.me : { lat: 42.87, lon: 74.59 };
+      let best = null, bd = Infinity;
+      for (const c of state.cities) {
+        if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+        const d = distKm(me.lat, me.lon, c.lat, c.lon);
+        if (d < bd) { bd = d; best = c; }
+      }
+      return best ? { ...best, __dist: bd } : null;
+    }
+    async function loadMe() {
+      try {
+        const r = await fetch('/api/me');
+        if (!r.ok) return;
+        const m = await r.json();
+        if (Number.isFinite(m.lat) && Number.isFinite(m.lon)) state.me = { lat: m.lat, lon: m.lon, city: m.city, cc: m.cc };
+      } catch (_) {}
+    }
+    async function locateMe() {
+      if (navigator.geolocation) {
+        await new Promise(res => navigator.geolocation.getCurrentPosition(
+          pos => { state.me = { lat: pos.coords.latitude, lon: pos.coords.longitude, precise: true }; res(); },
+          () => res(), { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }));
+      }
+      renderKPIs(); renderTable();
+    }
+
     function renderKPIs() {
       const sorted = [...state.cities].sort((a, b) => (b.aqi - a.aqi) || (b.pm25 - a.pm25));
       const worst = sorted[0], best = sorted[sorted.length - 1];
-      const bishkek = state.cities.find(c => c.name.toLowerCase().includes('бишкек') || c.name.toLowerCase().includes('bishkek'));
+      const near = nearestStation(); state.nearestId = near ? near.id : null;
       if (worst) {
         document.getElementById('kpi-worst-city').textContent = cityName(worst);
         document.getElementById('kpi-worst-val').textContent = `AQI ${worst.aqi} · ${worst.pm25.toFixed(1)} µg/m³`;
@@ -189,10 +224,10 @@
         document.getElementById('kpi-best-city').textContent = cityName(best);
         document.getElementById('kpi-best-val').textContent = `AQI ${best.aqi} · ${best.pm25.toFixed(1)} µg/m³`;
       }
-      if (bishkek) {
-        const rank = sorted.findIndex(c => c.id === bishkek.id) + 1;
-        document.getElementById('kpi-bishkek-aqi').textContent = `AQI ${bishkek.aqi}`;
-        document.getElementById('kpi-bishkek-sub').textContent = `#${rank} · ${bishkek.pm25.toFixed(1)} µg/m³`;
+      if (near) {
+        const rank = sorted.findIndex(c => c.id === near.id) + 1;
+        document.getElementById('kpi-bishkek-aqi').textContent = `AQI ${near.aqi}`;
+        document.getElementById('kpi-bishkek-sub').textContent = `${cityName(near)} · ${Math.round(near.__dist)} ${t('km')} · #${rank}`;
       } else {
         document.getElementById('kpi-bishkek-aqi').textContent = t('no_bishkek');
         document.getElementById('kpi-bishkek-sub').textContent = t('no_bishkek_sub');
@@ -225,14 +260,14 @@
 
       tbody.innerHTML = pageItems.map((c, idx) => {
         const cat = getCategoryByAQI(c.aqi);
-        const isBishkek = c.name.toLowerCase().includes('бишкек') || c.name.toLowerCase().includes('bishkek');
+        const isBishkek = c.id === state.nearestId;
         return `
           <tr class="hover:bg-white/[0.04] transition cursor-pointer ${isBishkek ? 'bg-sky-400/[0.07]' : ''}" data-city-id="${escapeHtml(c.id)}">
             <td class="py-3.5 px-4 text-center font-semibold text-slate-500 tabular-nums">${startIdx + idx + 1}</td>
             <td class="py-3.5 px-4">
               <div class="flex items-center gap-2 font-semibold text-white">
                 <span>${escapeHtml(cityName(c))}</span>
-                ${isBishkek ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-400/20 text-sky-300 border border-sky-400/30">KG</span>' : ''}
+                ${isBishkek ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-400/20 text-sky-300 border border-sky-400/30">📍</span>' : ''}
               </div>
               <div class="text-xs text-slate-400 sm:hidden">${escapeHtml(countryName(c))}</div>
             </td>
@@ -413,16 +448,18 @@
     async function loadLive(silent = false) {
       try {
         const res = await fetch('/api/aq');
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const d = await res.json();
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'HTTP ' + res.status); }
+        const d = await res.json().catch(() => { throw new Error('API not deployed'); });
         const list = (d.stations || []).map(x => ({
           id: 'oaq-' + x.id, name: x.name, country: x.country, cc: x.cc, region: guessRegion(x.lat, x.lon),
           lat: x.lat, lon: x.lon, pm25: x.pm, aqi: calcAQI(x.pm), provider: x.prov, updatedAt: x.t, source: 'live'
         }));
         if (!list.length) throw new Error('empty');
-        state.mode = 'live'; state.cities = list; state.page = 1;
+        state.mode = 'live'; state.liveError = ''; state.cities = list; state.page = 1;
         updateLiveStatusUI(); refreshAllViews();
-      } catch (_) {
+      } catch (e) {
+        state.liveError = String(e && e.message || e).slice(0, 60);
+        updateLiveStatusUI();
         if (!silent) showToast(t('live_failed'));
       }
     }
@@ -443,7 +480,7 @@
       document.getElementById('status-dot').className = 'w-2 h-2 rounded-full ' + (live ? 'bg-emerald-500' : 'bg-amber-500');
       document.querySelector('#hero-status-pill span:first-child').className = 'w-1.5 h-1.5 rounded-full ' + (live ? 'bg-emerald-400' : 'bg-amber-400');
       document.getElementById('api-btn-label').textContent = live ? t('status_live') : t('status_demo');
-      document.getElementById('data-banner-text').textContent = live ? t('banner_live', { n: state.cities.length.toLocaleString(state.lang) }) : t('banner_demo');
+      document.getElementById('data-banner-text').textContent = live ? t('banner_live', { n: state.cities.length.toLocaleString(state.lang) }) : t('banner_demo') + (state.liveError ? ' · ' + state.liveError : '');
       document.getElementById('refresh-live-btn').classList.toggle('hidden', !live);
     }
 
@@ -482,13 +519,10 @@
     document.getElementById('page-prev-btn').addEventListener('click', () => { if (state.page > 1) { state.page--; renderTable(); } });
     document.getElementById('page-next-btn').addEventListener('click', () => { state.page++; renderTable(); });
 
-    document.getElementById('focus-bishkek-btn').addEventListener('click', () => {
-      const b = state.cities.find(c => /бишкек|bishkek/i.test(c.name + c.id));
-      document.getElementById('search-input').value = b ? cityName(b) : 'Bishkek';
-      document.getElementById('region-filter').value = 'all';
-      document.getElementById('level-filter').value = 'all';
-      state.page = 1; renderTable(); renderMapDots();
-      if (b) openCityModal(b);
+    document.getElementById('focus-bishkek-btn').addEventListener('click', async () => {
+      await locateMe();
+      const n = nearestStation();
+      if (n) openCityModal(n);
     });
     document.getElementById('refresh-live-btn').addEventListener('click', () => loadLive());
 
@@ -521,4 +555,5 @@
       await setLang(state.lang);
       initWorldMap();
       loadLive(true);
+      loadMe().then(() => { renderKPIs(); renderTable(); });
     });

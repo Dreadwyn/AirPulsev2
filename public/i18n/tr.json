@@ -4,13 +4,13 @@
  "nav_methodology": "Metodoloji ve API",
  "nav_about": "Hakkında",
  "kpi_worst": "En kirli şehir",
- "kpi_bishkek": "Odak: Bişkek",
+ "kpi_bishkek": "Size yakın",
  "kpi_best": "En temiz şehir",
  "kpi_count": "İstasyonlar",
  "map_title": "Etkileşimli hava kirliliği haritası",
  "rank_title": "Dünya şehirleri sıralaması",
  "search_ph": "Şehir veya ülke ara…",
- "btn_find_kg": "Bişkek'i bul",
+ "btn_find_kg": "Bana en yakını bul",
  "btn_details": "Ayrıntılar",
  "btn_compare": "Karşılaştır",
  "btn_share": "Telegram / Stories için kopyala",
@@ -30,5 +30,6 @@
  "s04": "Şehri koruyun.",
  "s06": "Dünya haritasını aç",
  "s46": "Tümü",
- "doc_title": "AirPulse Global — Hava Kalitesi Platformu"
+ "doc_title": "AirPulse Global — Hava Kalitesi Platformu",
+ "km": "km"
 }

@@ -1,0 +1,12 @@
+{
+  "name": "airpulse",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i src/input.css -o public/css/tailwind.css --minify && node tools/switch-css.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17",
+    "wrangler": "^4"
+  }
+}

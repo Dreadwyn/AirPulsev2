@@ -4,13 +4,13 @@
  "nav_methodology": "Методология и API",
  "nav_about": "Долбоор жөнүндө",
  "kpi_worst": "Эң кир шаар",
- "kpi_bishkek": "Фокус: Бишкек",
+ "kpi_bishkek": "Сизге жакын",
  "kpi_best": "Эң таза шаар",
  "kpi_count": "Станциялар",
  "map_title": "Абанын булганышынын картасы",
  "rank_title": "Дүйнө шаарларынын рейтинги",
  "search_ph": "Шаар же өлкө издөө…",
- "btn_find_kg": "Бишкекти табуу",
+ "btn_find_kg": "Мага эң жакынын табуу",
  "btn_details": "Кененирээк",
  "btn_compare": "Салыштыруу",
  "btn_share": "Telegram / Stories үчүн көчүрүү",
@@ -24,5 +24,6 @@
  "cat_sensitive": "Сезимтал топторго",
  "cat_unhealthy": "Зыяндуу",
  "cat_very_unhealthy": "Өтө зыяндуу",
- "cat_hazardous": "Кооптуу"
+ "cat_hazardous": "Кооптуу",
+ "km": "км"
 }
