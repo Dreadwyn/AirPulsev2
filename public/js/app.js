@@ -338,7 +338,16 @@
     function renderMapDots() {
       if (!mapGroup || !mapProjection) return;
       const tooltip = document.getElementById('map-tooltip');
-      const visibleCities = getFilteredCities().filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon));
+      let visibleCities = getFilteredCities().filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon));
+if (visibleCities.length > 1500) {
+  const cells = new Map();
+  for (const c of visibleCities) {
+    const k = Math.round(c.lat / 1.5) + ',' + Math.round(c.lon / 1.5);
+    const o = cells.get(k);
+    if (!o || c.aqi > o.aqi) cells.set(k, c);
+  }
+  visibleCities = [...cells.values()];
+}
       const dotsLayer = mapGroup.selectAll('g.dots-layer').data([null]).join('g').attr('class', 'dots-layer');
       dotsLayer.selectAll('circle.city-dot')
         .data(visibleCities, d => d.id)
