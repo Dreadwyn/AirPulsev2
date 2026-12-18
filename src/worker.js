@@ -1,7 +1,8 @@
 // Cloudflare Worker: отдаёт статику и /api/aq (прокси OpenAQ v3 с кэшем и очисткой данных).
 const TTL = 1800;           // кэш ответа на сервере, сек
-const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
-const PAGES = [1, 2, 3];    // по 1000 станций на страницу
+const MAX_AGE_MS = 365 * 24 * 3600 * 1000; // 1 год
+const PAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // 12 000 станций (в лимите 50 запросов Cloudflare)
+const FOCUS_COUNTRIES = ['KG', 'KZ', 'UZ', 'TJ'];       // КР и соседние страны
 
 export default {
   async fetch(req, env, ctx) {
