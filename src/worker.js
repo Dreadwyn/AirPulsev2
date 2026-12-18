@@ -44,7 +44,7 @@ export default {
     if (url.pathname !== '/api/aq') return env.ASSETS.fetch(req);
 
     const cache = caches.default;
-    const key = new Request(url.origin + '/api/aq');
+    const key = new Request(url.origin + '/api/aq?v=3');
     const hit = await cache.match(key);
     if (hit) return hit;
 
@@ -115,6 +115,10 @@ const isBadVal = (v) =>
 
 async function build(env) {
   const safe = (p) => (env.OPENAQ_KEY ? oaq(p, env).catch(() => []) : Promise.resolve([]));
+  async function build(env) {
+  if (!env.OPENAQ_KEY) throw new Error('OPENAQ_KEY is not set');
+  const safe = (p) => oaq(p, env).catch(() => []);
+    
   const [locs, latest, omStations] = await Promise.all([
     Promise.all(PAGES.map((p) => safe(`locations?parameters_id=2&limit=1000&page=${p}`))),
     Promise.all(PAGES.map((p) => safe(`parameters/2/latest?limit=1000&page=${p}`))),
