@@ -39,10 +39,26 @@ export default {
   },
 };
 
-async function oaq(path, env) {
+async function oaq(path, env, retry = true) {
   const r = await fetch('https://api.openaq.org/v3/' + path, { headers: { 'X-API-Key': env.OPENAQ_KEY } });
+  if (r.status === 429 && retry) {
+    await new Promise((s) => setTimeout(s, 1500));
+    return oaq(path, env, false);
+  }
   if (!r.ok) throw new Error('OpenAQ ' + r.status);
   return (await r.json()).results || [];
+}
+
+async function paged(path, env, max = 20) {
+  const sep = path.includes('?') ? '&' : '?';
+  const out = [];
+  for (let p = 1; p <= max; p += 5) {
+    const batch = await Promise.all([0, 1, 2, 3, 4].map((i) =>
+      oaq(`${path}${sep}limit=1000&page=${p + i}`, env).catch(() => [])));
+    batch.forEach((b) => out.push(...b));
+    if (batch.some((b) => b.length < 1000)) break;
+  }
+  return out;
 }
 
 async function build(env) {
